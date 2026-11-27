@@ -136,6 +136,27 @@ Check the prior-memory tests without starting a game or browser:
 python -m unittest discover -s tests -v
 ```
 
+### Agentic Monte Carlo Setup
+
+`Agentic-Monte-Carlo/` is a Git submodule. This repository records its exact upstream commit.
+After cloning this repository, download the submodule from the repository root:
+
+```bash
+git submodule update --init --recursive
+```
+
+Agentic Monte Carlo requires Python 3.13. Use its own environment:
+
+```bash
+cd Agentic-Monte-Carlo
+uv sync
+```
+
+Run its experiment commands from that directory. See the
+[Agentic Monte Carlo setup guide](Agentic-Monte-Carlo/README.md) for environment servers,
+API model options, and experiment commands. Each server can require another Python environment.
+The main project's dependencies and `.env` configuration do not configure this submodule.
+
 ### Environment Configuration
 
 Add these variables to `.env` in the project root. Keep your existing OpenAI key.
@@ -214,7 +235,7 @@ For OpenRouter, change all three model values to `deepseek/deepseek-v4.1-flash-1
 Use `--logit_mode verbalized` for the verbalized-confidence variant.
 Game ROMs and WebArena website services must be installed first.
 Some WebArena benchmark checks still select fixed GPT models. These calls use `OPENAI_API_KEY`.
-The separate `Agentic-Monte-Carlo/` repository does not use this configuration.
+The `Agentic-Monte-Carlo/` submodule does not use this configuration.
 
 ---
 
