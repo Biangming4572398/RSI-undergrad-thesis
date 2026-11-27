@@ -1,7 +1,12 @@
 """Implements helper functions to assist evaluation cases where other evaluators are not suitable."""
 import json
+import sys
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from llm_providers import get_client_kwargs, prepare_chat_params
 
 import requests
 from playwright.sync_api import CDPSession, Page
@@ -31,7 +36,7 @@ from openai import OpenAI
 
 def _needs_max_completion_tokens(model_name: str) -> bool:
     """Check if the model requires max_completion_tokens instead of max_tokens."""
-    model_lower = model_name.lower()
+    model_lower = model_name.removeprefix("openai/").lower()
     return (
         model_lower.startswith(("o1-", "o3-", "gpt-5")) or
         "gpt-4o" in model_lower
@@ -46,8 +51,8 @@ def generate_from_openai_chat_completion(
     top_p: float = 1.0,
     context_length: int = 0,
 ) -> str:
-    """Generate response from OpenAI chat completion"""
-    client = OpenAI()
+    """Generate a response through the API selected by the model name."""
+    client = OpenAI(**get_client_kwargs(model))
     try:
         # Build API parameters
         api_params = {
@@ -61,7 +66,7 @@ def generate_from_openai_chat_completion(
             api_params["max_completion_tokens"] = max_tokens
         else:
             api_params["max_tokens"] = max_tokens
-        response = client.chat.completions.create(**api_params)
+        response = client.chat.completions.create(**prepare_chat_params(api_params))
         return response.choices[0].message.content
     except Exception as e:
         print(f"Error calling OpenAI API: {e}")

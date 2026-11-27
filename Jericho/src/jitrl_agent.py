@@ -736,7 +736,7 @@ KEY RULES:
             prompt=user_prompt,
             max_tokens=3000,
             temperature=self.args.llm_temperature,
-            top_logprobs=self.args.top_actions,
+            top_logprobs=self.args.top_actions if confidence_mode == "logit" else 0,
             response_format=response_format,
         )
 

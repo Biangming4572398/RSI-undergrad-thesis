@@ -2,6 +2,8 @@ import io
 import json
 import logging
 import time
+import sys
+from pathlib import Path
 from dataclasses import asdict, dataclass
 from functools import partial
 from typing import Any, List, Optional, Tuple
@@ -14,6 +16,9 @@ from langchain_community.llms import HuggingFaceHub, HuggingFacePipeline
 from langchain_openai import ChatOpenAI
 from pydantic import Field
 from transformers import AutoTokenizer, GPT2TokenizerFast, pipeline
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from llm_providers import get_client_kwargs, is_openai_model, is_official_deepseek_model, prepare_chat_params
 
 from .prompt_templates import PromptTemplate, get_prompt_template
 
@@ -67,12 +72,20 @@ class ChatModelArgs:
             raise ValueError("model_url cannot be specified when hf_hosted is True")
 
     def make_chat_model(self):
-        if self.model_name.startswith("openai"):
-            _, model_name = self.model_name.split("/")
+        deepseek_model = is_official_deepseek_model(self.model_name) or self.model_name.startswith("deepseek/")
+        if is_openai_model(self.model_name) or deepseek_model:
+            api_params = prepare_chat_params({"model": self.model_name, "messages": []})
+            api_params.pop("messages")
+            if deepseek_model:
+                # LangChain renames top-level max_tokens to max_completion_tokens.
+                if self.max_new_tokens is not None:
+                    api_params["extra_body"]["max_tokens"] = self.max_new_tokens
+            else:
+                api_params["max_tokens"] = self.max_new_tokens
             return ChatOpenAI(
-                model_name=model_name,
+                **api_params,
+                **get_client_kwargs(self.model_name),
                 temperature=self.temperature,
-                max_tokens=self.max_new_tokens,
             )
         else:
             return HuggingFaceChatModel(

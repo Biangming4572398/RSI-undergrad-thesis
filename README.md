@@ -138,13 +138,16 @@ python -m unittest discover -s tests -v
 
 ### Environment Configuration
 
-Create a `.env` file in the project root:
+Add these variables to `.env` in the project root. Keep your existing OpenAI key.
+Use `.env.example` as a reference. Do not copy it over a file that contains keys.
 
 ```bash
-# WebArena: OpenRouter models
-OPENROUTER_API_KEY=your_openrouter_key
-# WebArena: direct OpenAI models
+# OpenAI models and memory embeddings
 OPENAI_API_KEY=your_openai_key
+# Official DeepSeek API
+DEEPSEEK_API_KEY_1=your_official_deepseek_key
+# OpenRouter API
+DEEPSEEK_API_KEY_2=your_openrouter_key
 
 # WebArena URLs (if running locally)
 WA_SHOPPING=http://localhost:7770
@@ -156,10 +159,62 @@ WA_WIKIPEDIA=http://localhost:8888
 WA_HOMEPAGE=http://localhost:4399
 ```
 
-Jericho uses different key names. Set `OPENAI_API_KEY` to the OpenRouter key for Jericho runs.
-Set `OPENAI_API_KEY2` to a direct OpenAI key for its memory embeddings.
+Jericho and WebArena use the same key rules. The model name selects the service:
+
+| Model name | Service | Key variable |
+|------------|---------|--------------|
+| `deepseek-flash` (or another `deepseek-...` name) | Official DeepSeek | `DEEPSEEK_API_KEY_1` |
+| `deepseek/deepseek-v4.1-flash-1017` (or another `deepseek/...` name) | OpenRouter | `DEEPSEEK_API_KEY_2` |
+| `gpt-...` or `openai/...` | OpenAI | `OPENAI_API_KEY` |
+| Other remote names, such as `google/...` or `anthropic/...` | OpenRouter | `DEEPSEEK_API_KEY_2` |
+
+The code selects the matching API address. Do not change `OPENAI_API_KEY` or
+`OPENAI_BASE_URL` to switch DeepSeek services. A missing DeepSeek key causes an error.
+The code does not switch between your two DeepSeek services after a connection error.
+For older non-DeepSeek OpenRouter setups, `OPENROUTER_API_KEY` is still accepted if key 2 is absent.
+`OPENAI_API_KEY2` is no longer used. Both memory embedding helpers use `OPENAI_API_KEY`.
+Shell variables take priority over the root `.env` file. The `.env` file is excluded from Git.
+
+For a token-logprob run, select a model and provider that return `logprobs` and `top_logprobs`.
+OpenRouter requests set `provider.require_parameters=true` to exclude providers that lack required parameters.
+See [OpenRouter parameter routing](https://openrouter.ai/docs/guides/routing/provider-selection).
+The helpers reject responses without the requested token logprobs.
+
+DeepSeek calls use non-thinking mode by default. Official DeepSeek calls use JSON mode
+with local schema validation. This is needed because its API accepts `json_object`,
+not `json_schema`. See the [DeepSeek API reference](https://api-docs.deepseek.com/api/create-chat-completion/).
+The OpenRouter example uses the dated model listed in its
+[model endpoint data](https://openrouter.ai/api/v1/models/deepseek/deepseek-v4.1-flash-1017/endpoints).
+Model and provider availability can change. A different model can produce different results from the paper.
+
 For WebArena, also export the `WA_*` variables in the shell, or put them in `WebArena/env_setup.txt`.
 BrowserGym reads these variables before the agent loads the root `.env` file.
+
+Run Jericho with the official API from the repository root:
+
+```bash
+cd Jericho
+python main.py --game_name zork1 --agent_type jitrl --eval_runs 1 \
+  --llm_model deepseek-flash --eval_llm_model deepseek-flash \
+  --evolution_llm_model deepseek-flash --confidence_mode logit
+```
+
+For OpenRouter, change all three model values to `deepseek/deepseek-v4.1-flash-1017`.
+Use `--confidence_mode verbalized` for the verbalized-confidence variant.
+
+Run a WebArena task with the official API from the repository root:
+
+```bash
+cd WebArena
+python test_webarena_lite.py --tasks 0 --repeat 1 --model deepseek-flash \
+  --llm_eval deepseek-flash --llm_extract deepseek-flash --logit_mode token
+```
+
+For OpenRouter, change all three model values to `deepseek/deepseek-v4.1-flash-1017`.
+Use `--logit_mode verbalized` for the verbalized-confidence variant.
+Game ROMs and WebArena website services must be installed first.
+Some WebArena benchmark checks still select fixed GPT models. These calls use `OPENAI_API_KEY`.
+The separate `Agentic-Monte-Carlo/` repository does not use this configuration.
 
 ---
 

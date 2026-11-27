@@ -4,8 +4,8 @@ from langchain.schema import BaseMessage, SystemMessage, HumanMessage, AIMessage
 from dataclasses import dataclass
 
 """
-To use this class, you should have the ``openai`` python package installed, and the
-environment variable ``OPENAI_API_KEY`` set with your API key.
+For API models, install the ``openai`` package and set the model's key variable.
+See the root README for the DeepSeek, OpenRouter, and OpenAI key names.
 """
 
 

@@ -10,6 +10,7 @@ dependencies = [
     "faiss-cpu>=1.8,<2",
     "numpy>=1.26,<3",
     "openai>=1.104,<3",
+    "jsonschema>=4,<5",
     "python-dotenv>=1,<2",
     "tiktoken>=0.7,<1",
 ]

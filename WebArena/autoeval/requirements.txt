@@ -1,5 +1,7 @@
 # Standalone evaluator dependencies. Use the root webarena extra for the agent.
 openai>=1.104,<3
+python-dotenv>=1,<2
+jsonschema>=4,<5
 requests>=2,<3
 pillow>=10.1
 numpy>=1.26,<3

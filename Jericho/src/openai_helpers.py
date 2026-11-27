@@ -5,17 +5,16 @@ from openai import OpenAI
 import tiktoken
 import os
 import json
-from dotenv import load_dotenv
+import sys
+from pathlib import Path
 
-# Force reload from .env file, overriding system environment variables
-load_dotenv(override=True)
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from llm_providers import get_client_kwargs, prepare_chat_params, validate_chat_response
 encoding = tiktoken.get_encoding("cl100k_base")
 
 def chat_completion_with_retries(model: str, sys_prompt: str, prompt: str, max_retries: int = 5, retry_interval_sec: int = 20, top_logprobs=0, response_format=None, **kwargs) -> Mapping:
 
-    api_key = os.getenv("OPENAI_API_KEY")
-    client = OpenAI(api_key=api_key,
-                    base_url="https://openrouter.ai/api/v1")
+    client = OpenAI(**get_client_kwargs(model))
 
     for n_attempts_remaining in range(max_retries, 0, -1):
         try:
@@ -35,7 +34,8 @@ def chat_completion_with_retries(model: str, sys_prompt: str, prompt: str, max_r
             if response_format:
                 create_params["response_format"] = response_format
             
-            res = client.chat.completions.create(**create_params)
+            res = client.chat.completions.create(**prepare_chat_params(create_params))
+            validate_chat_response(res, response_format, model, top_logprobs)
             
             return res
 
@@ -43,7 +43,7 @@ def chat_completion_with_retries(model: str, sys_prompt: str, prompt: str, max_r
             openai.RateLimitError,
             openai.APIError,
             openai.OpenAIError,
-            json.JSONDecodeError,
+            ValueError,
             ) as e:
             print(e)
             print(f"Hit openai.error exception. Waiting {retry_interval_sec} seconds for retry... ({n_attempts_remaining - 1} attempts remaining)", flush=True)
@@ -73,8 +73,7 @@ def claude_completion_with_retries(model: str, sys_prompt: str, prompt: str, max
     Returns:
         str: Response text content, or empty string if failed
     """
-    api_key = os.getenv("OPENAI_API_KEY")
-    client = OpenAI(api_key=api_key, base_url="https://openrouter.ai/api/v1")
+    client = OpenAI(**get_client_kwargs(model))
 
     for n_attempts_remaining in range(max_retries, 0, -1):
         try:
@@ -87,7 +86,7 @@ def claude_completion_with_retries(model: str, sys_prompt: str, prompt: str, max
                 **kwargs
             }
 
-            res = client.chat.completions.create(**create_params)
+            res = client.chat.completions.create(**prepare_chat_params(create_params))
 
             if res and hasattr(res, 'choices') and res.choices:
                 return res.choices[0].message.content.strip()
@@ -127,14 +126,13 @@ def get_embedding_with_retries(text: str, model: str = "text-embedding-ada-002",
     # Truncate text if too long
     text = truncate_text(text, max_tokens)
 
-    # Use OPENAI_API_KEY2 for direct OpenAI embedding API (not OpenRouter)
-    api_key = os.getenv("OPENAI_API_KEY2")
+    api_key = os.getenv("OPENAI_API_KEY")
     if not api_key:
-        print("Warning: OPENAI_API_KEY2 not found in environment variables (required for embeddings)")
+        print("Warning: OPENAI_API_KEY not found in environment variables (required for embeddings)")
         return None
 
     # Use direct OpenAI API (not through openrouter)
-    client = OpenAI(api_key=api_key)
+    client = OpenAI(api_key=api_key, base_url="https://api.openai.com/v1")
 
     for n_attempts_remaining in range(max_retries, 0, -1):
         try:

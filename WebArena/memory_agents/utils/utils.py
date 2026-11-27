@@ -2,7 +2,7 @@ import numpy as np
 import json
 import re
 from urllib.parse import urlparse
-from .openai_helpers import chat_completion_with_retries, _is_openai_model, _needs_max_completion_tokens
+from .openai_helpers import chat_completion_with_retries, _is_openai_model, _needs_max_completion_tokens, prepare_chat_params
 import os
 
 
@@ -939,7 +939,7 @@ Now analyze each screenshot and provide scores in JSON format:
         api_params["max_completion_tokens"] = 4096
     else:
         api_params["max_tokens"] = 4096
-    response = client.chat.completions.create(**api_params)
+    response = client.chat.completions.create(**prepare_chat_params(api_params))
 
     scores_text = response.choices[0].message.content.strip()
 
@@ -1975,7 +1975,7 @@ Step 2: Final Answer
             api_params["max_completion_tokens"] = max_tokens
         else:
             api_params["max_tokens"] = max_tokens
-        response = client.chat.completions.create(**api_params)
+        response = client.chat.completions.create(**prepare_chat_params(api_params))
 
         result = response.choices[0].message.content.strip()
 

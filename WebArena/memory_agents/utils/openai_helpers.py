@@ -6,10 +6,17 @@ import tiktoken
 import os
 import json
 import logging
-from dotenv import load_dotenv
+import sys
+from pathlib import Path
 
-# Force reload from .env file, overriding system environment variables
-load_dotenv(override=True)
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from llm_providers import (
+    get_client_kwargs,
+    is_openai_model as _is_openai_model,
+    is_official_deepseek_model,
+    prepare_chat_params,
+    validate_chat_response,
+)
 
 # Suppress httpx INFO logs (like HTTP request logs)
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -284,10 +291,6 @@ def _build_openai_like_response(generated_text: str, model_name: str, logprobs_d
 
     return Response()
 
-def _is_openai_model(model_name: str) -> bool:
-    """Check if the model is an OpenAI model (should use OpenAI API directly)"""
-    return model_name.startswith(("gpt-", "o1-", "o3-", "text-", "davinci", "curie", "babbage", "ada"))
-
 def _needs_max_completion_tokens(model_name: str) -> bool:
     """Check if the model requires max_completion_tokens instead of max_tokens.
 
@@ -296,7 +299,7 @@ def _needs_max_completion_tokens(model_name: str) -> bool:
     - gpt-4o, gpt-4o-mini (newer OpenAI models)
     - gpt-5 series (future models)
     """
-    model_lower = model_name.lower()
+    model_lower = model_name.removeprefix("openai/").lower()
     return (
         model_lower.startswith(("o1-", "o3-", "gpt-5")) or
         "gpt-4o" in model_lower  # Covers gpt-4o, gpt-4o-mini, etc.
@@ -445,23 +448,8 @@ def extract_json_from_response(response_text: str) -> dict:
     return {}
 
 def _get_client(model_name: str) -> OpenAI:
-    """Get the appropriate OpenAI client based on model name"""
-    if _is_openai_model(model_name):
-        # Use OpenAI API for GPT models
-        api_key = os.getenv("OPENAI_API_KEY")
-        if not api_key:
-            raise ValueError("OPENAI_API_KEY environment variable is required for OpenAI models")
-        return OpenAI(api_key=api_key)
-    else:
-        # Use OpenRouter for other models (Claude, Gemini, etc.)
-        api_key = os.getenv("OPENROUTER_API_KEY")
-        if not api_key:
-            raise ValueError("OPENROUTER_API_KEY environment variable is required for non-OpenAI models")
-        openrouter_base_url = os.environ.get("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
-        return OpenAI(
-            api_key=api_key,
-            base_url=openrouter_base_url
-        )
+    """Select the key and endpoint for this model."""
+    return OpenAI(**get_client_kwargs(model_name))
 
 def save_prompts(sys_prompt: str, prompt: str, filename: str = "prompts.txt"):
     with open(filename, "w", encoding="utf-8") as f:
@@ -568,8 +556,7 @@ def chat_completion_with_retries(model: str, sys_prompt: str, prompt: str, max_r
                 create_params["logprobs"] = True
                 create_params["top_logprobs"] = top_logprobs
 
-            # Only use response_format for OpenAI models (Claude doesn't support it properly)
-            if response_format and _is_openai_model(model):
+            if response_format and (_is_openai_model(model) or is_official_deepseek_model(model) or model.startswith("deepseek/")):
                 create_params["response_format"] = response_format
 
             # Handle o1, o3, gpt-5 series model restrictions
@@ -580,7 +567,8 @@ def chat_completion_with_retries(model: str, sys_prompt: str, prompt: str, max_r
                 # Remove temperature (only default value 1 is supported)
                 create_params.pop("temperature", None)
 
-            res = client.chat.completions.create(**create_params)
+            res = client.chat.completions.create(**prepare_chat_params(create_params))
+            validate_chat_response(res, response_format, model, top_logprobs=top_logprobs)
             # print("LLM's direct response", res.choices[0].message.content)
             return res
 
@@ -603,7 +591,7 @@ def chat_completion_with_retries(model: str, sys_prompt: str, prompt: str, max_r
             openai.RateLimitError,
             openai.APIError,
             openai.OpenAIError,
-            json.JSONDecodeError,
+            ValueError,
             ) as e:
             print(e)
             print(f"Hit openai.error exception. Waiting {retry_interval_sec} seconds for retry... ({n_attempts_remaining - 1} attempts remaining)", flush=True)
@@ -644,7 +632,7 @@ def get_embedding_with_retries(text: str, model: str = "text-embedding-ada-002",
         return None
     
     # Use direct OpenAI API (not through openrouter)
-    client = OpenAI(api_key=api_key)
+    client = OpenAI(api_key=api_key, base_url="https://api.openai.com/v1")
     
     for n_attempts_remaining in range(max_retries, 0, -1):
         try:

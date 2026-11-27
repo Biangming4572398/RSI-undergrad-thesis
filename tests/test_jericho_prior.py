@@ -110,6 +110,19 @@ class JerichoPriorTests(unittest.TestCase):
         self.assertIn('Prior memory action types:', prompt)
         self.assertIn('Use objects from the current state.', prompt)
 
+    def test_action_request_only_needs_logprobs_in_logit_mode(self):
+        agent = self.agent()
+        agent.get_prompts = Mock(return_value=('Return JSON.', 'Pick an action.', ''))
+        for mode, expected in [('verbalized', 0), ('logit', 3)]:
+            with self.subTest(mode=mode):
+                agent.args = SimpleNamespace(confidence_mode=mode, top_actions=3,
+                                             llm_model='deepseek-flash', llm_temperature=0.8)
+                completion = Mock(side_effect=RuntimeError('Stop before the API call'))
+                with patch.dict(self.Agent.generate_action.__globals__, {'chat_completion_with_retries': completion}):
+                    with self.assertRaisesRegex(RuntimeError, 'Stop before the API call'):
+                        agent.generate_action(SimpleNamespace(state='locked door'))
+                self.assertEqual(completion.call_args.kwargs['top_logprobs'], expected)
+
 
 if __name__ == '__main__':
     unittest.main()
